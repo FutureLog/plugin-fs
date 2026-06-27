@@ -1,5 +1,7 @@
 package io.kestra.plugin.fs.sftp;
 
+import com.jcraft.jsch.JSch;
+import com.jcraft.jsch.OpenSSHConfig;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.runners.RunContext;
 import org.apache.commons.vfs2.FileSystemOptions;
@@ -88,6 +90,30 @@ public abstract class SftpService {
             instance.setKeyExchangeAlgorithm(options, runContext.render(sftpInterface.getKeyExchangeAlgorithm()).as(String.class).orElseThrow());
         }
 
+        // Legacy ssh-rsa (RSA/SHA1) host-key support, scoped to THIS connection.
+        // VFS opens the JSch session itself and exposes no per-connection server_host_key setter,
+        // but it does honour a per-FileSystemOptions OpenSSH-config ConfigRepository, and JSch maps
+        // HostKeyAlgorithms -> server_host_key. So we add ssh-rsa for this connection only — no
+        // global JSch mutation, no JVM-wide stickiness. (We read the current defaults and append
+        // rather than relying on the OpenSSH "+algo" syntax.)
+        if (Boolean.TRUE.equals(runContext.render(sftpInterface.getEnableSshRsa1()).as(Boolean.class).orElse(false))) {
+            runContext.logger().info("RSA/SHA1 (ssh-rsa) host-key algorithm enabled for this connection; SHA1 is weak — use only for legacy servers.");
+            StringBuilder sshConfig = new StringBuilder("Host *\n")
+                .append("  HostKeyAlgorithms ").append(appendSshRsa(JSch.getConfig("server_host_key"))).append("\n");
+            String pubKeyAlgos = JSch.getConfig("PubkeyAcceptedAlgorithms");
+            if (pubKeyAlgos != null && !pubKeyAlgos.isBlank()) {
+                sshConfig.append("  PubkeyAcceptedAlgorithms ").append(appendSshRsa(pubKeyAlgos)).append("\n");
+            }
+            instance.setConfigRepository(options, OpenSSHConfig.parse(sshConfig.toString()));
+        }
+
         return options;
+    }
+
+    private static String appendSshRsa(String algorithms) {
+        if (algorithms == null || algorithms.isBlank()) {
+            return "ssh-rsa";
+        }
+        return algorithms.contains("ssh-rsa") ? algorithms : algorithms + ",ssh-rsa";
     }
 }

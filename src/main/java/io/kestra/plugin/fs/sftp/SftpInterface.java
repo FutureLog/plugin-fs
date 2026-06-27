@@ -5,6 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.kestra.core.models.annotations.PluginProperty;
 
 public interface SftpInterface {
+    // Declared on AbstractVfsTask; surfaced here so SftpService.fsOptions can scope
+    // the legacy ssh-rsa host-key algorithm to this connection only.
+    Property<Boolean> getEnableSshRsa1();
+
     @Schema(
         title = "SSH private key (PEM)",
         description = "PEM-formatted private key for public key auth. Convert OpenSSH keys with `ssh-keygen -m PEM`."

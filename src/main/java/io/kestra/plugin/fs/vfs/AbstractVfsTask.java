@@ -1,6 +1,5 @@
 package io.kestra.plugin.fs.vfs;
 
-import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.JSchException;
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
 import io.kestra.core.models.property.Property;
@@ -39,23 +38,9 @@ public abstract class AbstractVfsTask extends Task implements AbstractVfsInterfa
 
     protected abstract String scheme();
 
+    // enableSshRsa1 is consumed where the connection is actually built (SFTP: SftpService.fsOptions),
+    // so it can be scoped per-connection rather than mutating global JSch state.
     protected URI uri(RunContext runContext, String filepath) throws IllegalVariableEvaluationException, URISyntaxException, JSchException {
-
-        var renderedHost = runContext.render(this.host).as(String.class).orElseThrow();
-        var renderedPort = runContext.render(this.getPort()).as(String.class).orElseThrow();
-        var jsch = new JSch();
-        var session = jsch.getSession(
-            runContext.render(username).as(String.class).orElse(null),
-            renderedHost, Integer.parseInt(renderedPort)
-        );
-
-        // enable disabled by default weak RSA/SHA1 algorithm
-        if (runContext.render(enableSshRsa1).as(Boolean.class).orElseThrow()) {
-            runContext.logger().info("RSA/SHA1 is enabled, be advised that SHA1 is no longer considered secure by the general cryptographic community.");
-            session.setConfig("server_host_key", session.getConfig("server_host_key") + ",ssh-rsa");
-            session.setConfig("PubkeyAcceptedAlgorithms", session.getConfig("PubkeyAcceptedAlgorithms") + ",ssh-rsa");
-        }
-
         return VfsService.uri(runContext,
             this.scheme(),
             runContext.render(this.host).as(String.class).orElse(null),
